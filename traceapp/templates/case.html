@@ -1,0 +1,33 @@
+{% extends 'base.html' %}{% block body %}
+<div class="kicker">Rapport d’investigation · {{c.created[:19]}} UTC</div>
+<div class="row"><h1 class="flex">Dossier {{c.id[:10]}}</h1>
+{% if not report %}<a href="?export=json">Exporter JSON</a><a class="btn" href="?export=html">Rapport HTML complet</a>{% endif %}</div>
+<p>{{c.events|length}} événements · {{c.sources|length}} journaux · {{c.alerts|length}} signaux à examiner</p>
+{% if c.local %}<section><h2>Mon PC Windows · {{c.local.hosts|join(', ')}}</h2>
+<p>Période demandée du {{c.local.start[:19]}} au {{c.local.end[:19]}} UTC. Maximum de 5 000 événements récents par canal.</p>
+<small>Les empreintes concernent les exports XML de la collecte. Les journaux Windows restent sur le PC.</small></section>{% endif %}
+{% if c.events %}<small>Du {{c.events[0].time[:19]}} au {{c.events[-1].time[:19]}} UTC</small>{% endif %}
+{% for warning in c.warnings %}<div class="warn">{{warning}}</div>{% endfor %}
+<section><h2>Constats et vérifications</h2>
+<p>La gravité indique la priorité d’examen. Chaque installation de service est présentée avec ses preuves disponibles. Les signaux de connexion sont regroupés par origine.</p>
+{% for a in alerts %}<article class="entry"><div class="row"><span class="tag {{a.level}}">{{a.level}}</span><strong>{{a.title}}</strong><small>{{a.time[:19]}} UTC · événements {{a.start}} à {{a.end}}</small></div>
+{% if a.service %}<h3>{{a.service.name or "Nom absent"}}</h3><pre style="white-space:pre-wrap;font:inherit">{{describe(a,c.events[a.end-1])}}</pre>
+{% else %}<p>{{a.verdict}} · {{a.host}} · {{a.user or 'Compte inconnu'}} · {% if a.ip and not report %}<a href="?q={{a.ip|urlencode}}">{{a.ip}}</a>{% else %}{{a.ip or 'IP absente'}}{% endif %}</p>
+{{a.advice}}
+{% endif %}
+{% if public(a.ip) %}<p><b>Option de réponse après vérification</b> · Refuser les connexions entrantes de {{a.ip}} sur {{a.host}}. Vérifier les accès partagés et d’administration avant toute décision. Référence {{loop.index}}.</p>{% endif %}</article>
+{% else %}<p>Aucun signal selon les règles actives. Vérifier la couverture avant de conclure.</p>{% endfor %}
+{% if alerts|length<c.alerts|length %}<p>Les 100 premières alertes sont visibles. Exporter le rapport pour la liste complète.</p>{% endif %}
+<div class="box"><b>Réponse à incident · Aucune exécution depuis ce rapport</b>
+<p>Une intervention sur un hôte actif exige un accord distinct sur la machine concernée.</p></div></section>
+<section><h2>Sources et intégrité</h2><p>SHA-256 des fichiers lus. Hypothèses pour les traces incomplètes · année {{c.year}}, décalage UTC {{c.offset}} minutes.</p>
+{% for s in c.images %}<p>Image · {{s.name}} · {{s.size}} octets<br><code>{{s.sha256}}</code></p>{% endfor %}
+{% for s in c.sources %}<div class="entry"><b>#{{loop.index}} · {{s.name}}</b> · {{s.format}} · {{s.size}} octets · {{s.read}} lus · {{s.skipped}} ignorés<br><code>{{s.sha256}}</code></div>{% endfor %}</section>
+<section><h2>Chronologie UTC</h2>
+{% if not report %}<form class="row"><input class="flex" type="search" name="q" value="{{q}}" aria-label="Rechercher" placeholder="Hôte, IP, compte, ID…"><button>Filtrer</button><a href="?">Tout afficher</a></form>{% endif %}
+<p>{{total}} événements · La référence indique le journal puis le numéro de ligne ou d’enregistrement.</p>
+<div class="scroll"><table><thead><tr><th>N°</th><th>Horodatage</th><th>Hôte / compte</th><th>IP</th><th>Événement et extrait</th><th>Réf.</th></tr></thead><tbody>
+{% for i,e in events %}<tr><td>{{i}}</td><td>{{e.time[:10]}}<br>{{e.time[11:26]}}</td><td>{{e.host}}<br>{{e.user}}</td><td>{{e.ip}}</td><td><b>{{e.kind}}</b><br>{{e.detail}}</td><td>{{e.source}}/{{e.ref}}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if not report %}<div class="row">{% if page>1 %}<a href="?q={{q|urlencode}}&page={{page-1}}">Précédent</a>{% endif %}Page {{page}}{% if total>100*page %}<a href="?q={{q|urlencode}}&page={{page+1}}">Suivant</a>{% endif %}</div>{% endif %}</section>
+<small>Trace · {{c.id}} · Les extraits sont limités à 360 caractères. Revenir aux journaux originaux pour vérifier le contexte.</small>{% endblock %}

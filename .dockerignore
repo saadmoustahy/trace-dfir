@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!traceapp/
+traceapp/__pycache__
+!agent.py
+!analyse.py
+!enquete.py
+!serveur.py
+!scenario.csv
+!index.html
+!style.css
+!app.js

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trace · Enquête DFIR</title>
+<link rel="stylesheet" href="/style.css">
+<header><div class="wrap row">
+  <svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#55e0c3" stroke-width="2" aria-hidden="true">
+  <circle cx="17" cy="17" r="15"/><circle cx="17" cy="17" r="9"/><path d="M17 17L28 6"/><circle cx="17" cy="17" r="2" fill="#55e0c3"/></svg>
+  <strong>Trace</strong><span>Laboratoire DFIR</span><small>● &nbsp; Analyse locale</small>
+</div></header>
+<main class="wrap">
+  <div class="row title">
+    <div><h1>Enquête sur les connexions</h1><div id="source">Chargement du scénario…</div></div>
+    <button id="demo">Démo</button><button id="importer">Importer un CSV</button>
+    <input hidden id="fichier" type="file" accept=".csv">
+    <button class="primary" disabled id="rapport">↓ &nbsp; Rapport HTML</button>
+  </div>
+  <div role="alert" id="erreur"></div>
+  <section id="stats"></section>
+  <div class="grid">
+    <section class="panel">
+      <div class="row pad"><h2>Sessions</h2><select id="filtre" aria-label="Filtrer les sessions">
+        <option value="">Toutes</option><option>Haute</option><option>À vérifier</option><option>Habituel</option><option>Clôturées</option>
+      </select></div>
+      <div class="search"><input type="search" id="recherche" placeholder="Compte, IP ou session…" aria-label="Rechercher"></div>
+      <div id="liste"></div>
+    </section>
+    <section class="panel pad" id="detail"></section>
+  </div>
+  <footer><a href="/scenario.csv" download>Télécharger le CSV d’exemple</a> · 1 journée par fichier · UTF-8 · 5 000 lignes maximum
+  <p id="empreinte"></p></footer>
+</main>
+<script src="/app.js"></script>
+</html>

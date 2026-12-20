@@ -1,0 +1,68 @@
+name: mini-dfir
+services:
+  enquete:
+    profiles: ["dfir"]
+    build: .
+    command: python -B enquete.py
+    network_mode: none
+    read_only: true
+    volumes:
+      - ./scenario.csv:/app/scenario.csv:ro
+      - ./exemples.csv:/app/exemples.csv:ro
+      - ./enquetes:/app/enquetes
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.trace
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    tmpfs:
+      - /tmp:size=768m,mode=1777
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - investigations:/cases
+  vm:
+    extends: collecteur
+    profiles: ["offline"]
+    entrypoint: ["python", "vm.py"]
+  collecteur:
+    build:
+      context: .
+      dockerfile: Dockerfile.trace
+    entrypoint: ["python", "worker.py"]
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 3g
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      - type: bind
+        source: ${TRACE_DEPOT:-./depot}
+        target: /evidence
+        read_only: true
+      - investigations:/cases
+  demo:
+    profiles: ["demo"]
+    build: .
+    command: python -B serveur.py
+    environment:
+      DFIR_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8766:8765"
+    read_only: true
+    volumes:
+      - ./exemples.csv:/app/exemples.csv:ro
+  agent:
+    build: .
+    network_mode: none
+    read_only: true
+    volumes:
+      - ./connexions.csv:/app/connexions.csv:ro
+      - ./exemples.csv:/app/exemples.csv:ro
+volumes:
+  investigations:

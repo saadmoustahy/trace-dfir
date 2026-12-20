@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% macro dates() %}<div class="row">
+<label>Année des logs sans année<input required name="year" type="number" value="{{year}}" min="1970" max="2100"></label>
+<label>UTC ± minutes si absent<input required name="offset" type="number" value="0" min="-840" max="840"></label>
+</div><br>{% endmacro %}
+{% block body %}
+<div class="kicker">Espace analyste / Collecte</div>
+<h1>Nouvelle investigation</h1>
+<p>Examine ce PC ou analyse une copie de tes journaux et disques.</p>
+{% if error %}<div class="warn" role="alert">{{error}}</div>{% endif %}
+<section class="pc">
+<div class="row"><h2>Mon PC</h2><span class="tag">Session privée</span></div>
+<p>Le rapport s’ouvre dans une fenêtre sur ce PC et disparaît à sa fermeture. Trace ne conserve aucune copie.</p>
+<div class="row">
+<div class="period" role="group" aria-label="Période à examiner">
+<button type="button" data-hours="1" aria-pressed="false">1 h</button>
+<button type="button" data-hours="24" aria-pressed="true">24 h</button>
+<button type="button" data-hours="168" aria-pressed="false">7 jours</button>
+</div>
+<button type="button" id="examine" disabled>Examiner mon PC</button>
+<small id="pc-status" role="status">Connexion au lanceur local…</small>
+</div>
+<div id="pc-help" class="warn" hidden>Double-clique sur <b>Ouvrir Trace.cmd</b> dans le dossier du projet, puis clique sur <button type="button" id="retry">Reconnecter</button></div>
+<noscript>Active JavaScript pour utiliser le bouton d’examen local.</noscript>
+</section>
+<script src="/static/pc.js" defer></script>
+<div class="grid">
+<section><h2>Journaux Windows et Linux</h2>
+<p>EVTX, XML de l’Observateur d’événements, auth.log, secure, syslog ou export JSON ligne par ligne de journalctl.</p>
+<form action="/import" method="post" enctype="multipart/form-data">
+<input aria-label="Journaux" type="file" name="logs" multiple required>
+{{dates()}}<div class="row"><button>Analyser les journaux</button><small>16 fichiers · 200 Mo au total</small></div></form></section>
+<section><h2>Disque ou machine virtuelle</h2>
+<p>Place la copie et ses dépendances dans le dépôt configuré (<code>depot/</code> par défaut). Actualise après quelques secondes. Privilégie un disque consolidé.</p>
+{% for name,info in snapshots.items() %}<div class="{{'entry' if name in images else 'warn'}}"><strong>{{name}}</strong><br>{{info}}</div>{% endfor %}
+<form action="/import" method="post">
+<select aria-label="Image" name="image" required><option value="">{{'Sélectionner une image' if images else 'Aucune image disponible'}}</option>
+{% for image in images %}<option>{{image}}</option>{% endfor %}</select>
+{{dates()}}<div class="row"><button {% if not images %}disabled{% endif %}>Examiner l’image</button><a href="/">Actualiser</a></div></form></section>
+</div>
+<section><div class="row"><h2 class="flex">Enquêtes récentes</h2><small>Stockage local · 100 dernières</small></div>
+{% for case in cases %}<div class="entry row"><a class="flex" href="/c/{{case.id}}">{{case.name}}</a><small>{{case.created[:19]}} UTC</small>
+<span>{{case.events}} événements</span><span class="tag {{'Revue' if case.alerts}}">{{case.alerts}} alertes</span></div>
+{% else %}<p>Aucun dossier enregistré. Importe un premier journal pour construire sa chronologie.</p>{% endfor %}</section>
+<small>Les événements extraits peuvent contenir des données personnelles. Conserve les originaux séparément. Évite les dossiers synchronisés pour les preuves sensibles. L’interface ne lance aucune action de réponse.</small>
+{% endblock %}

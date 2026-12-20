@@ -1,0 +1,7 @@
+FROM mini-dfir-dashboard:latest
+USER root
+RUN apt-get update -qq && apt-get install -y --no-install-recommends e2fsprogs qemu-utils curl ca-certificates >/dev/null
+RUN mkdir -p /evidence /test/var/log /test/etc && cp /var/log/dpkg.log /test/var/log/ && echo 'ID=debian' >/test/etc/os-release && echo 'trace-lab' >/test/etc/hostname && echo '2026-05-04T15:42:00Z lab sshd[12]: Accepted publickey for ana from 192.0.2.1 port 1212 ssh2' > /test/var/log/auth.log && truncate -s 32M /tmp/test.img && mkfs.ext4 -q -d /test /tmp/test.img && qemu-img convert -O qcow2 /tmp/test.img /evidence/lab.qcow2 && qemu-img convert -O vmdk /tmp/test.img /evidence/lab.vmdk
+RUN curl --fail -LsS https://raw.githubusercontent.com/williballenthin/python-evtx/master/tests/data/system.evtx -o /evidence/system.evtx
+RUN cd /evidence && qemu-img create -f qcow2 -F qcow2 -b lab.qcow2 snap.qcow2 && echo '<Envelope xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:r="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData"><References><File ovf:id="file" ovf:href="lab.vmdk"/></References><DiskSection><Disk ovf:diskId="disk1" ovf:fileRef="file"/></DiskSection><VirtualSystem><VirtualHardwareSection><Item><r:ResourceType>17</r:ResourceType><r:HostResource>ovf:/disk/disk1</r:HostResource></Item></VirtualHardwareSection></VirtualSystem></Envelope>' > lab.ovf && tar cf lab.ova lab.ovf lab.vmdk
+USER 10001:10001
