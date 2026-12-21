@@ -1,6 +1,14 @@
-# Trace · Investigations Windows et Linux
+# Trace · Investigation numérique et réponse à incident
 
-Poste de travail DFIR local pour un analyste. Le moteur extrait les événements, les ordonne en UTC, applique des règles de corrélation et produit un rapport consultable hors ligne. Le collecteur lit les disques de VM sans démarrer le système invité. La réponse sur une machine active est une opération séparée qui exige une confirmation locale.
+Trace est un mini-projet DFIR pour Windows et Linux. Il permet d’examiner un PC en activité, de reconstruire une chronologie à partir de journaux et d’analyser des copies de disques, de mémoire et de trafic réseau. Les alertes proviennent de règles explicites. Elles orientent les vérifications de l’analyste.
+
+| Dans Trace | Ce que tu peux examiner | Conservation par Trace |
+|---|---|---|
+| **Examiner mon PC** | Journaux, processus, sockets, utilisation de la RAM et volumes | Session privée en mémoire |
+| **Journaux Windows et Linux** | EVTX, XML, syslog, journaux d’authentification et exports journalctl | Rapport local dans Docker |
+| **Disque ou machine virtuelle** | Journaux extraits de copies de disques et de VM à l’arrêt | Rapport local dans Docker |
+| **Mémoire RAM** | Processus, sockets et bibliothèques dans une capture avec Volatility 3 | Rapport local après accord |
+| **Trafic réseau** | Flux IP, ports, volumes et DNS dans une capture avec Scapy | Rapport local après accord |
 
 **Périmètre** — Version pilote. L’interface est publiée sur la boucle locale sans authentification. Toute personne ayant accès au service local peut consulter les rapports. Utiliser un poste d’analyse dédié avec des copies autorisées. Pour des fichiers suspects, isoler le laboratoire du réseau et des données de production. Le conteneur web a un réseau Docker, le collecteur VM fonctionne sans réseau.
 
@@ -8,9 +16,30 @@ Poste de travail DFIR local pour un analyste. Le moteur extrait les événements
 
 Sur Windows avec Python 3.11+, Tk et Docker Desktop en mode Linux, double-clique sur [Ouvrir Trace.cmd](Ouvrir%20Trace.cmd). Le lanceur démarre le tableau de bord si nécessaire puis ouvre Trace dans ton navigateur. Le premier démarrage peut prendre quelques minutes.
 
-**Confidentialité** — Le projet se trouve dans OneDrive sur ce poste. Avant de traiter une VM sensible, choisir un répertoire dédié non synchronisé, accessible à Docker, sur un support protégé. Dans un fichier local `.env` à la racine du projet, renseigner par exemple `TRACE_DEPOT=D:/DFIR/depot` puis relancer la commande de démarrage. Seul le contenu de ce répertoire doit être destiné au collecteur. À défaut, le répertoire est `depot/`. Garder aussi les exports et les journaux originaux hors des espaces synchronisés.
+Pour activer les mesures du PC sur une nouvelle installation, installe `psutil` dans le Python du lanceur avec `python -m pip install psutil`. Les dépendances du tableau de bord et du collecteur sont installées dans Docker.
+
+Pour démarrer les services Docker manuellement ou reconstruire les images après une mise à jour, exécute depuis la racine du projet
+
+```sh
+docker compose up -d --build dashboard collecteur
+```
+
+Ouvre [Trace sur ce PC](http://127.0.0.1:8765). Sous Linux avec systemd, Python 3.11+ et Tk, lance la session privée avec `python3 -B mon_pc.py`. Sous Windows, utilise le lanceur pour activer le bouton **Examiner mon PC** dans le navigateur.
+
+**Confidentialité** — Avant de traiter des preuves sensibles, choisis un répertoire dédié non synchronisé, accessible à Docker, sur un support protégé. Dans un fichier local `.env` à la racine du projet, renseigne par exemple `TRACE_DEPOT=D:/DFIR/depot` puis relance les services. Par défaut, le collecteur lit `depot/`. Garde les exports et les originaux hors des dossiers synchronisés et des dépôts Git.
 
 ## Examiner mon PC en mémoire
+
+Le bouton **Examiner mon PC** associe les journaux de la période demandée à une mesure ponctuelle sur le PC qui exécute le lanceur. Le module Python local `psutil` (testé en version 6.0.0) est nécessaire pour les mesures Windows et Linux. En son absence, Trace signale la couverture réduite et garde l’examen des journaux. Docker seul ne donne pas accès aux processus du PC.
+
+- **Processus** affiche le PID, le parent observé, le chemin et la mémoire résidente. Clique sur une ligne pour voir les sockets associées.
+- **Réseau** présente les adresses locales et distantes, les ports, le protocole et l’état des sockets visibles.
+- **RAM** indique la mémoire physique, la part disponible et les dix processus les plus consommateurs. Les pages partagées peuvent être comptées plusieurs fois.
+- **Disques** présente le format et l’espace disponible des volumes visibles.
+
+Un programme situé dans un dossier temporaire ou de téléchargement avec une connexion TCP établie vers une adresse publique mérite une vérification. Une alerte de priorité moyenne présente les éléments observés. Une installation légitime peut produire ce signal. La lecture des processus et des sockets est successive. Des processus très courts, la réutilisation de PID et les restrictions de Windows ou Linux peuvent limiter les rapprochements. Ferme la session et relance l’examen pour une nouvelle mesure.
+
+Pour une analyse complète de capture avec Volatility ou Scapy, utilise les sections de dépôt séparées. Le mode privé ne produit aucun dump mémoire, fichier PCAP ou rapport sur disque.
 
 1. Dans **Mon PC**, choisis **1 h**, **24 h** ou **7 jours**.
 2. Clique sur **Examiner mon PC**. Le rapport privé s’ouvre dans une fenêtre séparée sur la machine qui exécute le lanceur.
@@ -63,7 +92,21 @@ Sélectionner jusqu’à 16 fichiers dans un même envoi de 200 Mo maximum. Les 
 | Tests locaux sur ext4 et petit disque de laboratoire | QCOW2 autonome, snapshot QCOW2 relatif avec parent, VMDK et OVA à un disque |
 | Détection proposée selon les pilotes Dissect, sans validation locale de chaque format | RAW, IMG, DD, VHD, VHDX, AVHDX, VDI, VMX, VBOX et OVF |
 
-L’examen extrait les journaux non compressés auth.log, secure, messages, syslog et les canaux EVTX Security, System et Sysmon depuis les systèmes de fichiers reconnus. Pas d’analyse RAM, de restauration de fichiers supprimés, de déchiffrement automatique ou de lecture de journaux systemd binaires. Les limites sont 64 journaux par image, 200 Mo par journal, 250 000 enregistrements parcourus par source et 50 000 événements normalisés par dossier. Les erreurs de lecture, les formats atypiques ou le manque de mémoire peuvent réduire la couverture. Vérifier les journaux techniques avec `docker compose logs collecteur dashboard`.
+L’examen extrait les journaux non compressés auth.log, secure, messages, syslog et les canaux EVTX Security, System et Sysmon depuis les systèmes de fichiers reconnus. L’analyse RAM se fait séparément. Pas de restauration de fichiers supprimés, de déchiffrement automatique ou de lecture de journaux systemd binaires. Les limites sont 64 journaux par image, 200 Mo par journal, 250 000 enregistrements parcourus par source et 50 000 événements normalisés par dossier. Les erreurs de lecture, les formats atypiques ou le manque de mémoire peuvent réduire la couverture. Vérifier les journaux techniques avec `docker compose logs collecteur dashboard`.
+
+## Analyser une capture RAM ou réseau
+
+Dans **Nouvelle investigation**, place une copie autorisée dans le dépôt configuré (par défaut `depot/`), clique sur **Actualiser** et sélectionne la capture dans la bonne section. Un fichier RAW ou IMG peut aussi être un disque. Choisis la section selon la provenance du fichier.
+
+Le collecteur Docker travaille hors ligne et lit le dépôt en lecture seule. Après confirmation, le volume Docker des enquêtes conserve le nom, la taille, le SHA-256, les observations et les alertes. La copie originale reste dans le dépôt. Les rapports HTML et JSON peuvent contenir des données sensibles. Évite les dossiers synchronisés pour les preuves réelles. Cette procédure est distincte de la session privée **Mon PC**.
+
+**Mémoire RAM** — Choisis Windows ou Linux puis **Analyser la RAM**. Fournis une capture de mémoire système compatible avec Volatility 3. Les extensions proposées sont RAW, MEM, RAM, DMP, DUMP, VMEM, IMG et LIME. Un minidump de processus ou les seules métadonnées VMSN ne suffisent pas. Pour VMware, conserve les fichiers associés à côté de la copie VMEM.
+
+Le collecteur ne télécharge aucun symbole. Place les [tables de symboles Volatility](https://volatility3.readthedocs.io/en/latest/symbol-tables.html) compatibles dans `symboles/windows/` (hiérarchie PDB et identifiant exact) ou `symboles/linux/` (noyau correspondant exactement à la capture). Utilise des symboles de confiance. Sans les structures du bon noyau, Volatility peut être incapable de retrouver les processus.
+
+Le rapport rapproche les résultats de PsList, NetScan et DllList pour Windows, ou PsList, Sockstat et LibraryList pour Linux. Recherche un PID et vérifie les noms, les chemins et les horaires avant d’attribuer une connexion. Une bibliothèque dans un dossier temporaire mérite vérification. Chaque module est limité à dix minutes et 20 000 lignes. Un module indisponible est signalé. Trace ne capture pas la mémoire en direct.
+
+**Trafic réseau** — Choisis une capture PCAP, PCAPNG ou CAP puis **Analyser le réseau**. Scapy regroupe les paquets par sens, adresses, ports et protocole. Le rapport présente les volumes capturés, les premières et dernières observations en UTC et les questions DNS visibles. Au moins 20 ports TCP distincts ciblés par des SYN sans ACK en 60 secondes entre deux IP déclenchent une alerte à vérifier. La règle suppose des paquets chronologiques. La lecture est limitée à 500 000 paquets, 20 000 flux ou 20 000 questions DNS distinctes. Aucun déchiffrement, aucune écoute du réseau et aucune intervention automatique.
 
 ## 4. Lire le rapport
 
@@ -111,12 +154,22 @@ Pour simuler le retrait, ajouter `--retirer` à la simulation. Le retrait réel 
 
 | Fichier | Responsabilité |
 |---|---|
+| [mon_pc.py](mon_pc.py) et [etat_local.py](etat_local.py) | Session privée, journaux et mesures du PC |
+| [captures.py](traceapp/captures.py) | Analyse des captures RAM et réseau dans le collecteur hors ligne |
 | [engine.py](traceapp/engine.py) | Décodage, normalisation, empreintes et règles |
 | [worker.py](traceapp/worker.py) et [vm.py](traceapp/vm.py) | Inventaire, file de traitement hors ligne et systèmes de fichiers |
 | [web.py](traceapp/web.py) | Imports, recherche, pagination, exports |
 | [reponse.py](reponse.py) | Simulation, accord et exécution locale |
 
-Pour les tests unitaires, utiliser `python -B -m unittest -q`. Pour les tests d’intégration après construction du dashboard, utiliser ces commandes PowerShell. La construction télécharge le [journal public de python-evtx](https://github.com/williballenthin/python-evtx/blob/master/tests/data/system.evtx). Le test compare son SHA-256 et travaille dans un volume éphémère.
+Pour les tests unitaires, utilise `python -B -m unittest -q`. Après construction du collecteur, lance les tests des captures dans un conteneur isolé
+
+```sh
+docker run --rm --network none --read-only --cap-drop ALL --tmpfs /tmp:size=512m,mode=1777 mini-dfir-collecteur python check_captures.py
+```
+
+Ces tests génèrent des fichiers PCAP et PCAPNG, vérifient les exports, interrogent Volatility et testent le rejet d’images invalides. L’extraction RAM réussie est simulée. Une validation sur une vraie capture avec les symboles correspondants reste nécessaire.
+
+Pour les tests d’intégration des journaux et VM après construction du tableau de bord, utilise ces commandes PowerShell. La construction télécharge le [journal public de python-evtx](https://github.com/williballenthin/python-evtx/blob/master/tests/data/system.evtx). Le test compare son SHA-256 et travaille dans un volume éphémère.
 
 ```powershell
 docker build -f Dockerfile.test -t trace-local-test .

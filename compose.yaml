@@ -41,6 +41,7 @@ services:
     tmpfs:
       - /tmp:size=512m,mode=1777
     volumes:
+      - ./symboles:/symbols:ro
       - type: bind
         source: ${TRACE_DEPOT:-./depot}
         target: /evidence

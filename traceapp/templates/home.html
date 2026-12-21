@@ -6,11 +6,11 @@
 {% block body %}
 <div class="kicker">Espace analyste / Collecte</div>
 <h1>Nouvelle investigation</h1>
-<p>Examine ce PC ou analyse une copie de tes journaux et disques.</p>
+<p>Examine ce PC ou analyse une copie de tes journaux, disques et captures.</p>
 {% if error %}<div class="warn" role="alert">{{error}}</div>{% endif %}
 <section class="pc">
 <div class="row"><h2>Mon PC</h2><span class="tag">Session privée</span></div>
-<p>Le rapport s’ouvre dans une fenêtre sur ce PC et disparaît à sa fermeture. Trace ne conserve aucune copie.</p>
+<p>Examine les journaux de la période choisie et l’état actuel du PC (processus, réseau, utilisation de la RAM et disques). Le rapport reste en mémoire et disparaît à la fermeture. Aucune copie de la RAM ni capture de paquets.</p>
 <div class="row">
 <div class="period" role="group" aria-label="Période à examiner">
 <button type="button" data-hours="1" aria-pressed="false">1 h</button>
@@ -38,9 +38,26 @@
 {% for image in images %}<option>{{image}}</option>{% endfor %}</select>
 {{dates()}}<div class="row"><button {% if not images %}disabled{% endif %}>Examiner l’image</button><a href="/">Actualiser</a></div></form></section>
 </div>
+<div class="grid">
+{% for mode,title,description in [
+('ram','Mémoire RAM','Copie de mémoire système RAW, MEM, VMEM, LIME, IMG, RAM, DUMP ou DMP compatible. Volatility 3 recherche processus, connexions et bibliothèques.'),
+('network','Trafic réseau','Capture PCAP, PCAPNG ou CAP. Examine les flux IP, les ports, les volumes, les requêtes DNS et les signes de balayage.') ] %}
+<section><h2>{{title}}</h2><p>{{description}}</p>
+<p>Place la copie dans <code>depot/</code> puis actualise la liste.</p>
+{% if mode=='ram' %}<small>Analyse hors ligne. Prépare les symboles du noyau dans <code>symboles/windows/</code> ou <code>symboles/linux/</code>. Aucune capture du PC en direct.</small>{% endif %}
+<form action="/capture" method="post">
+<input type="hidden" name="mode" value="{{mode}}">
+<select name="image" aria-label="{{title}}" required><option value="">Choisir une capture · {{captures[mode]|length}} disponible(s)</option>
+{% for item in captures[mode]|sort %}<option>{{item}}</option>{% endfor %}</select>
+{% if mode=='ram' %}<select name="system" required aria-label="Système de la capture"><option value="">Système de la capture</option><option value="windows">Windows</option><option value="linux">Linux</option></select>{% endif %}
+<label><input type="checkbox" name="consent" value="yes" style="width:auto;margin:0 6px 0 0" required>J’autorise le stockage local du rapport et des données extraites.</label>
+<div class="row"><button {% if not captures[mode] %}disabled{% endif %}>{{'Analyser la RAM' if mode=='ram' else 'Analyser le réseau'}}</button><a href="/">Actualiser</a></div>
+</form></section>
+{% endfor %}
+</div>
 <section><div class="row"><h2 class="flex">Enquêtes récentes</h2><small>Stockage local · 100 dernières</small></div>
 {% for case in cases %}<div class="entry row"><a class="flex" href="/c/{{case.id}}">{{case.name}}</a><small>{{case.created[:19]}} UTC</small>
-<span>{{case.events}} événements</span><span class="tag {{'Revue' if case.alerts}}">{{case.alerts}} alertes</span></div>
+<span>{{case.events}} {{'observations' if case.mode else 'événements'}}</span><span class="tag {{'Revue' if case.alerts}}">{{case.alerts}} alertes</span></div>
 {% else %}<p>Aucun dossier enregistré. Importe un premier journal pour construire sa chronologie.</p>{% endfor %}</section>
 <small>Les événements extraits peuvent contenir des données personnelles. Conserve les originaux séparément. Évite les dossiers synchronisés pour les preuves sensibles. L’interface ne lance aucune action de réponse.</small>
 {% endblock %}

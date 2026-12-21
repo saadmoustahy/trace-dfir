@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block body %}
+{% set a=c.analysis %}
+<div class="kicker">Examen hors ligne · {{a.tool}} · {{c.created[:19]}} UTC</div>
+<div class="row"><h1 class="flex">{{'Mémoire RAM' if a.mode=='ram' else 'Trafic réseau'}}</h1>
+{% if not report %}<a href="?export=json">Exporter JSON</a><a class="btn" href="?export=html">Rapport HTML complet</a>{% endif %}</div>
+<section><h2>{{c.images[0].name}}</h2><small>{{c.images[0].bytes}} octets · SHA-256 {{c.images[0].sha256}}</small>
+<div class="row">{% for k,v in a.metrics.items() %}<div class="box flex">{{k}}<h2>{{v}}</h2></div>{% endfor %}</div>
+{% for warning in c.warnings %}<div class="warn">{{warning}}</div>{% endfor %}
+{% if a.mode=='ram' %}<p>Recherche un PID pour rapprocher processus, sockets et bibliothèques. Vérifie le parent (PPID), les chemins et les heures. Des traces résiduelles peuvent subsister après la fin d’un processus ou d’une connexion. Cet inventaire ne prouve pas une compromission.</p>
+{% for signal in a.signals %}<div class="warn"><strong>Priorité moyenne · </strong>{{signal}}</div>{% endfor %}
+{% else %}<p>Chaque sens d’un flux est compté séparément. Les octets incluent les en-têtes capturés. Le contenu chiffré reste opaque.</p>
+{% for signal in a.signals %}<div class="warn"><strong>Priorité moyenne · </strong>{{signal}}</div>
+{% else %}<p>Aucun balayage détecté par la règle SYN sur les paquets décodés. Les autres formes d’attaque restent possibles.</p>{% endfor %}{% endif %}</section>
+{% if not report %}<form method="get" class="row"><input class="flex" aria-label="Rechercher" name="q" placeholder="Filtrer les tableaux" value="{{q}}"><button>Rechercher</button><a href="?">Effacer</a></form>
+<div class="row">{% if page>1 %}<a href="?page={{page-1}}&amp;q={{q|urlencode}}">Précédent</a>{% endif %}<small>Page {{page}} · 100 lignes par tableau</small>{% if total>page*100 %}<a href="?page={{page+1}}&amp;q={{q|urlencode}}">Suivant</a>{% endif %}</div>{% endif %}
+{% for t in a.tables %}<section><h2>{{t.name}} · {{t.total}}</h2>
+<div style="overflow:auto"><table style="width:max-content;min-width:100%"><thead><tr>{% for key in t.headers %}<th>{{key}}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in t.rows %}<tr>{% for cell in row %}<td style="max-width:32rem">{{cell}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endfor %}
+{% endblock %}

@@ -275,6 +275,9 @@ def save(case):
     temp.replace(dest)
     summary = dict(id=case["id"],created=case["created"],events=len(events),
                    alerts=len(case["alerts"]),name=(case["images"] or case["sources"])[0]["name"])
+    if "analysis" in case:
+        a=case["analysis"]
+        summary.update(mode=a["mode"],events=sum(len(t["rows"]) for t in a["tables"]),alerts=len(a["signals"]))
     temp.write_text(json.dumps(summary),encoding="utf8")
     temp.replace(dest.with_suffix(".summary"))
     return case["id"]

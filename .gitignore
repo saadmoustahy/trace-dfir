@@ -39,3 +39,9 @@ cases/
 *.pyc
 *.zip
 *.bundle
+symboles/
+*.cap
+*.lime
+*.ram
+*.dump
+output/

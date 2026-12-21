@@ -232,6 +232,8 @@ def include_channel(data,xml,source):
 
 def display(data, tk, ttk):
     """Aucun serveur, fichier de rapport ou historique de recherche."""
+    from etat_local import snapshot,add_views,process_detail
+    live=snapshot()
     root = tk.Tk()
     root.title("Trace | Examiner mon PC")
     root.geometry("1150x800")
@@ -256,19 +258,25 @@ def display(data, tk, ttk):
     def render_summary():
         for child in summary.winfo_children():
             child.destroy()
-        label(f"{len(events):,} événements   ·   {len(alerts)} alerte{'s' if len(alerts)!=1 else ''}   ·   "
+        total=len(alerts)+len(live["signals"])
+        label(f"{len(events):,} événements   ·   {total} alerte{'s' if total!=1 else ''}   ·   "
               f"{data['start'][:16].replace('T',' ')} au {data['end'][:16].replace('T',' ')} UTC",size=13)
         label("    |    ".join(f"{k}  {v}" for k,v in data["sources"].items()))
+        label(f"État du PC à {live['time']}   ·   {len(live['processes'])} processus   ·   "
+              f"{len(live['network'])} sockets   ·   RAM {live.get('percent','?')} % utilisée"
+              +("   ·   Mesure partielle, voir Bilan" if live["warnings"] else ""),"#046956")
         if data.get("sysmon_end"):
             label("Sysmon seul actualisé jusqu’au "+data["sysmon_end"][:19].replace("T"," ")+" UTC.")
         for warning in data["warnings"]:
             label(warning,"#923c17")
+        if live["signals"]:
+            label(f"{len(live['signals'])} processus à vérifier · priorité moyenne · attaque non confirmée.","#835800")
         if not events:
             label("Aucun événement exploitable. Vérifie les droits et les journaux disponibles.","#923c17")
         elif not alerts:
-            label("Aucun signal selon les règles actives. Ce résultat dépend des journaux accessibles.")
+            label("Aucun signal dans les journaux accessibles selon les règles actives.")
         else:
-            label("Gravité maximale · "+alerts[0]["level"]+"     |     "+alerts[0]["verdict"],"#154c56")
+            label("Gravité maximale des journaux · "+alerts[0]["level"]+"     |     "+alerts[0]["verdict"],"#154c56")
     render_summary()
     actions=ttk.Frame(body)
     if os.name=="nt":
@@ -291,7 +299,7 @@ def display(data, tk, ttk):
         tree.pack(fill="both",expand=True)
         return tree
 
-    findings=table("Alertes",("Gravité","Heure UTC","Signal","Service / compte","Verdict"),(85,155,185,185,300))
+    findings=table("Alertes",("Gravité","Heure UTC","Signal","Sujet","Verdict"),(85,155,185,185,300))
     timeline=table("Chronologie",("N°","Heure UTC","Source","Type","Compte","IP","Réf."),(50,165,100,170,130,130,85))
     stats=table("Bilan",("Type d’événement","Nombre"),(500,150))
     sysmon=table("Sysmon",("Heure UTC","ID","Événement","Compte","Image / détail"),(170,55,160,140,420)) if "Sysmon" in data["sources"] else None
@@ -317,6 +325,7 @@ def display(data, tk, ttk):
         detail.tag_add("headline","1.0","1.end")
         detail.yview_moveto(0)
         detail.configure(state="disabled")
+    live_views=add_views(live,table,write)
     page_size=500
     page=0
     nav=ttk.Frame(timeline.master)
@@ -345,6 +354,10 @@ def display(data, tk, ttk):
         for i,a in enumerate(alerts):
             subject=a.get("service",{}).get("name") or a["user"] or a["ip"] or "—"
             findings.insert("","end",iid=str(i),tags=(a["level"],),values=(a["level"],a["time"][:19],a["title"],subject,a["verdict"]))
+        position_live=sum(a["level"] in ("Critique","Haute") for a in alerts)
+        for i,p in enumerate(live["signals"]):
+            findings.insert("",position_live+i,iid=f"live-{i}",tags=("Moyenne",),
+                            values=("Moyenne",live["time"][:19],"Processus et réseau",p["name"],"Attaque non confirmée"))
         show_page(0)
         if sysmon is not None:
             for i in range(len(events),0,-1):
@@ -353,21 +366,39 @@ def display(data, tk, ttk):
                     sysmon.insert("","end",iid=str(i),values=(e["time"][:19],e.get("code",""),e["kind"],e["user"],e.get("image") or e["detail"].split("\n")[0]))
         for kind,count in data["counts"].most_common():
             stats.insert("","end",values=(kind,count))
+        if findings.get_children():
+            findings.selection_set(findings.get_children()[0])
         if sysmon is not None and data.get("sysmon_end"):
             tabs.select(3)
-        elif alerts:
+        elif alerts or live["signals"]:
             tabs.select(0)
-            findings.selection_set("0")
         else:
             tabs.select(2)
         tab_changed(None)
 
     def show_alert(_):
+        if tabs.index("current")!=0:
+            return
         if findings.selection():
-            a=alerts[int(findings.selection()[0])]
+            row=findings.selection()[0]
+            if row.startswith("live-"):
+                p=live["signals"][int(row[5:])]
+                write(process_detail(p,live)+"\nMesure · "+live["time"],"Moyenne")
+                return
+            a=alerts[int(row)]
             write(describe(a,events[a["end"]-1]),a["level"])
+        else:
+            write("Aucune alerte sélectionnée. Consulte le bilan pour vérifier la couverture.")
     def jump(_):
         if findings.selection():
+            if findings.selection()[0].startswith("live-"):
+                tabs.select(next(iter(live_views)))
+                tree=tabs.nametowidget(tabs.select()).winfo_children()[0]
+                pid=live["signals"][int(findings.selection()[0][5:])]["pid"]
+                key=next(k for k in tree.get_children() if str(tree.set(k,"PID"))==str(pid))
+                tree.selection_set(key)
+                tree.see(key)
+                return
             row=str(alerts[int(findings.selection()[0])]["end"])
             tabs.select(1)
             show_page((int(row)-1)//page_size)
@@ -386,7 +417,9 @@ def display(data, tk, ttk):
             info="\n".join(w for w in data["warnings"] if w.startswith("Sysmon —"))
             write(f"Sysmon · {total} événements\n{info}\nSélectionne une ligne pour consulter son détail." if total else "Sysmon · Aucun événement chargé\n"+info)
     def tab_changed(_):
-        if tabs.index("current")==0:
+        if tabs.select() in live_views:
+            live_views[tabs.select()]()
+        elif tabs.index("current")==0:
             show_alert(None)
         elif tabs.index("current")==1:
             if timeline.selection():
@@ -396,9 +429,11 @@ def display(data, tk, ttk):
         elif tabs.index("current")==3:
             show_sysmon(None)
         else:
-            write("Bilan de l’examen\n"+"\n".join(f"{k} · {v}" for k,v in Counter(a["level"] for a in alerts).items())
-                  +"\n"+" \n".join(data["warnings"])+"\nAucune action de réponse exécutée.")
-    ttk.Button(toolbar,text="Voir dans la chronologie",command=lambda:jump(None)).pack(side="right")
+            write("Bilan de l’examen · journaux\n"+"\n".join(f"{k} · {v}" for k,v in Counter(a["level"] for a in alerts).items())
+                  +"\n"+" \n".join(data["warnings"])+f"\nÉtat du PC · {live['time']} · {len(live['signals'])} alertes de priorité moyenne.\n"
+                  +"\n".join(dict.fromkeys(live["warnings"]))+"\nLa période sélectionnée concerne uniquement les journaux. "
+                  "Les droits du compte peuvent limiter les mesures. Aucune action de réponse exécutée.")
+    ttk.Button(toolbar,text="Voir la source de l’alerte",command=lambda:jump(None)).pack(side="right")
     tabs.bind("<<NotebookTabChanged>>",tab_changed)
     findings.bind("<<TreeviewSelect>>",show_alert)
     findings.bind("<Double-1>",jump)
@@ -452,7 +487,7 @@ def main():
         channels=["journalctl"]
     else:
         parser.error("Windows ou Linux avec systemd requis. --journaux est réservé à Windows.")
-    print(f"Trace | {args.heures} h | {', '.join(channels)} | 5 000 événements maximum par journal.")
+    print(f"Trace | {args.heures} h | {', '.join(channels)} | 5 000 événements maximum par journal hors Security.")
     if args.apercu:
         return
     import tkinter as tk

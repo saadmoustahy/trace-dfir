@@ -36,12 +36,17 @@ def inventory():
     return json.loads(path.read_text()) if path.exists() else []
 
 
+def captures():
+    path=ROOT/"captures.list"
+    return json.loads(path.read_text()) if path.exists() else {"ram":[],"network":[]}
+
+
 def home(error=None):
     snapshots=ROOT/"snapshots.list"
     recent=sorted(ROOT.glob("*.summary"),key=lambda p:p.stat().st_mtime,reverse=True)
     return render_template("home.html",cases=[json.loads(p.read_text()) for p in recent[:100]],
                            snapshots=json.loads(snapshots.read_text()) if snapshots.exists() else {},
-                           images=inventory(),year=datetime.now(timezone.utc).year,error=error)
+                           images=inventory(),captures=captures(),year=datetime.now(timezone.utc).year,error=error)
 
 
 @app.get("/")
@@ -52,6 +57,25 @@ def index():
 @app.errorhandler(413)
 def too_large(e):
     return home("Import trop volumineux. Maximum 200 Mo par envoi."),413
+
+
+@app.post("/capture")
+def capture():
+    mode=request.form.get("mode")
+    image=request.form.get("image")
+    system=request.form.get("system","")
+    if mode not in ("network","ram") or image not in captures()[mode]:
+        return home("Capture indisponible dans le dépôt."),400
+    if mode=="ram" and system not in ("windows","linux"):
+        return home("Choisis Windows ou Linux."),400
+    if request.form.get("consent")!="yes":
+        return home("Confirme le stockage local du rapport."),400
+    ident=create(datetime.now(timezone.utc).year,0)["id"]
+    job=ROOT/(ident+".request")
+    tmp=job.with_suffix(".new")
+    tmp.write_text(json.dumps(dict(mode=mode,image=image,system=system)))
+    tmp.replace(job)
+    return redirect("/job/"+ident)
 
 
 @app.post("/import")
@@ -96,7 +120,7 @@ def status(ident):
         result=json.loads(path.read_text())
         if "id" in result:
             return redirect("/c/"+result["id"])
-        return home("Échec de l’analyse VM — "+result["error"]),422
+        return home("Échec de l’analyse — "+result["error"]),422
     if not any(path.with_suffix(s).exists() for s in (".running",".request")):
         abort(404)
     return render_template("wait.html")
@@ -131,8 +155,15 @@ def view(ident):
     page=max(1,request.args.get("page",1,type=int))
     subset=events if report else events[(page-1)*100:page*100]
     alerts=case["alerts"]
-    html=render_template("case.html",c=case,events=subset,report=report,
-                         total=len(events),page=page,q=query,public=public,describe=describe,
+    if "analysis" in case:
+        groups=case["analysis"]["tables"]
+        for group in groups:
+            rows=[r for r in group["rows"] if not query or query in " ".join(map(str,r)).lower()]
+            group["total"]=len(rows)
+            group["rows"]=rows if report else rows[(page-1)*100:page*100]
+        total=max((g["total"] for g in groups),default=0)
+    html=render_template("analysis.html" if "analysis" in case else "case.html",c=case,events=subset,report=report,
+                         total=total if "analysis" in case else len(events),page=page,q=query,public=public,describe=describe,
                          alerts=alerts if report else alerts[:100])
     if report:
         return Response(html,mimetype="text/html",headers={"Content-Disposition":f"attachment; filename=trace-{ident}.html"})
